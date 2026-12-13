@@ -7,6 +7,11 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 export class SubscriptionsController {
   constructor(private subscriptionsService: SubscriptionsService) {}
 
+  @Get('languages')
+  getAvailableLanguages() {
+    return this.subscriptionsService.getAvailableLanguages();
+  }
+
   @Post()
   createSubscription(@Request() req: any, @Body() body: { bookId: number; idiomaIds: number[] }) {
     return this.subscriptionsService.createSubscription(req.user.id, body.bookId, body.idiomaIds);
@@ -43,7 +48,7 @@ export class SubscriptionsController {
   }
 
   @Get(':id/next-teaching')
-  getNextTeaching(@Param('id') id: string) {
-    return this.subscriptionsService.getNextTeaching(parseInt(id));
+  getNextTeaching(@Request() req: any, @Param('id') id: string) {
+    return this.subscriptionsService.getNextTeaching(req.user.id, parseInt(id));
   }
 }

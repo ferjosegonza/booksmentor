@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, ConflictException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException, ConflictException } from '@nestjs/common';
 import { PrismaService } from '../../common/prisma/prisma.service.js';
 import { UsersService } from '../users/users.service.js';
 import { BooksService } from '../books/books.service.js';
@@ -107,6 +107,14 @@ export class SubscriptionsService {
     });
   }
 
+  async getAvailableLanguages() {
+    return this.prisma.cat_Idiomas.findMany({
+      where: { activo: true },
+      select: { id: true, nombre: true, codigo: true },
+      orderBy: { id: 'asc' },
+    });
+  }
+
   async getSubscriptionById(userId: number, subscriptionId: number) {
     const subscription = await this.prisma.suscripcion.findFirst({
       where: {
@@ -186,28 +194,56 @@ export class SubscriptionsService {
   }
 
   async updateSubscriptionLanguages(userId: number, subscriptionId: number, idiomaIds: number[]) {
+    const subscription = await this.prisma.suscripcion.findFirst({
+      where: { id: subscriptionId, usuario_id: userId, activo: true },
+      select: { id: true },
+    });
+
+    if (!subscription) {
+      throw new NotFoundException('Subscription not found');
+    }
+
     const limits = await this.usersService.getSubscriptionLimits(userId);
     
     if (idiomaIds.length > limits.max_idiomas) {
       throw new ConflictException(`Your plan allows maximum ${limits.max_idiomas} languages per subscription`);
     }
 
-    // Remove existing languages
-    await this.prisma.suscripcion_Idiomas.deleteMany({
-      where: { suscripcion_id: subscriptionId },
-    });
-
-    // Add new languages
-    for (const idiomaId of idiomaIds) {
-      await this.prisma.suscripcion_Idiomas.create({
-        data: {
-          suscripcion_id: subscriptionId,
-          idioma_id: idiomaId,
-        },
-      });
+    const uniqueLanguageIds = [...new Set(idiomaIds)];
+    if (uniqueLanguageIds.length !== idiomaIds.length) {
+      throw new BadRequestException('Duplicate language IDs are not allowed');
     }
 
-    return this.getSubscriptionById(userId, subscriptionId);
+    const activeLanguages = await this.prisma.cat_Idiomas.count({
+      where: { id: { in: uniqueLanguageIds }, activo: true },
+    });
+    if (activeLanguages !== uniqueLanguageIds.length) {
+      throw new BadRequestException('One or more selected languages are unavailable');
+    }
+
+    return this.prisma.$transaction(async (transaction) => {
+      await transaction.suscripcion_Idiomas.deleteMany({
+        where: { suscripcion_id: subscriptionId },
+      });
+
+      if (uniqueLanguageIds.length > 0) {
+        await transaction.suscripcion_Idiomas.createMany({
+          data: uniqueLanguageIds.map((idiomaId) => ({
+            suscripcion_id: subscriptionId,
+            idioma_id: idiomaId,
+          })),
+        });
+      }
+
+      return transaction.suscripcion.findFirst({
+        where: { id: subscriptionId, usuario_id: userId },
+        include: {
+          libro: { include: { idioma_original: true } },
+          estado: true,
+          suscripcion_idiomas: { include: { idioma: true } },
+        },
+      });
+    });
   }
 
   async updateProgress(subscriptionId: number) {
@@ -273,9 +309,9 @@ export class SubscriptionsService {
     return nextDate;
   }
 
-  async getNextTeaching(subscriptionId: number) {
-    const subscription = await this.prisma.suscripcion.findUnique({
-      where: { id: subscriptionId },
+  async getNextTeaching(userId: number, subscriptionId: number) {
+    const subscription = await this.prisma.suscripcion.findFirst({
+      where: { id: subscriptionId, usuario_id: userId, activo: true },
       include: { libro: true },
     });
 

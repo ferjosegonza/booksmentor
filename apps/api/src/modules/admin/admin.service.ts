@@ -169,8 +169,8 @@ export class AdminService {
     };
   }
 
-  async updateCatalogItem(catalog: string, id: number, data: any) {
-    await this.checkAdminRole(0); // Will be implemented with proper admin check
+  async updateCatalogItem(catalog: string, id: number, data: any, adminId: number) {
+    await this.checkAdminRole(adminId);
 
     const catalogDelegates: Record<string, any> = {
       planes: this.prisma.cat_Planes,
@@ -208,21 +208,24 @@ export class AdminService {
     };
   }
 
-  async updateAiProvider(id: number, data: any) {
+  async updateAiProvider(id: number, data: any, adminId: number) {
+    await this.checkAdminRole(adminId);
     return this.prisma.aiCatalog.update({
       where: { id },
       data,
     });
   }
 
-  async updateEmailProvider(id: number, data: any) {
+  async updateEmailProvider(id: number, data: any, adminId: number) {
+    await this.checkAdminRole(adminId);
     return this.prisma.emailCatalog.update({
       where: { id },
       data,
     });
   }
 
-  async updatePaymentProvider(id: number, data: any) {
+  async updatePaymentProvider(id: number, data: any, adminId: number) {
+    await this.checkAdminRole(adminId);
     return this.prisma.paymentProviders.update({
       where: { id },
       data,
@@ -294,6 +297,7 @@ export class AdminService {
   // User Management
   async getAllUsers() {
     return this.prisma.usuario.findMany({
+      omit: { password: true },
       include: {
         plan: true,
         frecuencia: true,
@@ -302,14 +306,20 @@ export class AdminService {
     });
   }
 
-  async updateUserRole(userId: number, role: string) {
+  async updateUserRole(userId: number, role: string, adminId: number) {
+    await this.checkAdminRole(adminId);
+    if (!['usuario', 'administrador'].includes(role)) {
+      throw new ForbiddenException('Invalid user role');
+    }
+
     return this.prisma.usuario.update({
       where: { id: userId },
       data: { role },
     });
   }
 
-  async updateUserPlan(userId: number, planId: number) {
+  async updateUserPlan(userId: number, planId: number, adminId: number) {
+    await this.checkAdminRole(adminId);
     return this.prisma.usuario.update({
       where: { id: userId },
       data: { plan_id: planId },
@@ -317,7 +327,8 @@ export class AdminService {
     });
   }
 
-  async deactivateUser(userId: number) {
+  async deactivateUser(userId: number, adminId: number) {
+    await this.checkAdminRole(adminId);
     return this.prisma.usuario.update({
       where: { id: userId },
       data: { activo: false },

@@ -1,6 +1,8 @@
 import { Controller, Get, Post, Put, Body, Param, Headers, UseGuards, Request } from '@nestjs/common';
 import { PaymentsService } from './payments.service.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
+import { Roles } from '../../common/auth/roles.decorator.js';
+import { RolesGuard } from '../../common/auth/roles.guard.js';
 
 @Controller('payments')
 export class PaymentsController {
@@ -29,7 +31,8 @@ export class PaymentsController {
   }
 
   @Post('refund')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('administrador')
   refund(@Body() body: { transactionId: string; providerName: string; amount?: number }) {
     return this.paymentsService.refund(body.transactionId, body.providerName, body.amount);
   }

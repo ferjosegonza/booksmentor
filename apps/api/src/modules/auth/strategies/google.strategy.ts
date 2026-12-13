@@ -11,7 +11,7 @@ export class GoogleStrategy extends PassportStrategy(Strategy, "google") {
       clientSecret: configService.getOrThrow<string>("GOOGLE_CLIENT_SECRET"),
       callbackURL:
         configService.get<string>("GOOGLE_CALLBACK_URL") ||
-        "http://localhost:3001/auth/google/callback",
+        "http://localhost:3001/api/auth/google/callback",
       scope: ["email", "profile"],
       passReqToCallback: false,
     });
@@ -24,6 +24,10 @@ export class GoogleStrategy extends PassportStrategy(Strategy, "google") {
     done: VerifyCallback,
   ): Promise<any> {
     const { id, emails, name } = profile;
+    if (!emails?.[0]?.verified) {
+      return done(null, false);
+    }
+
     const user = {
       id,
       email: emails[0].value,

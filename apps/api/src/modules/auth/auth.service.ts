@@ -1,4 +1,9 @@
-import { Injectable, UnauthorizedException, ConflictException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import { UsersService } from '../users/users.service.js';
@@ -16,7 +21,7 @@ export class AuthService {
 
   async validateUser(email: string, password: string): Promise<any> {
     const user = await this.prisma.usuario.findUnique({
-      where: { email },
+      where: { email: email.trim().toLowerCase() },
       include: { plan: true, frecuencia: true },
     });
 
@@ -48,99 +53,34 @@ export class AuthService {
 
   async register(email: string, password: string, nombre: string, acceptPolicy: boolean, ipAddress?: string, userAgent?: string) {
     if (!acceptPolicy) {
-      throw new ConflictException('Debe aceptar la Política de Uso para registrarse');
+      throw new BadRequestException('Debe aceptar la Política de Uso para registrarse');
     }
 
-    const existingUser = await this.prisma.usuario.findUnique({
-      where: { email },
-    });
-
-    if (existingUser) {
-      throw new ConflictException('El email ya está registrado');
+    const normalizedEmail = email.trim().toLowerCase();
+    if (Buffer.byteLength(password, 'utf8') > 72) {
+      throw new BadRequestException('La contraseña supera el máximo permitido');
     }
 
     const hashedPassword = await bcrypt.hash(password, 10);
 
-    // Get default plan and frequency
-    const defaultPlan = await this.prisma.cat_Planes.findFirst({
-      where: { nombre: 'Gratuito' },
-    });
-
-    const defaultFrequency = await this.prisma.cat_Frecuencias.findFirst({
-      where: { nombre: 'Semanal' },
-    });
-
-    if (!defaultPlan || !defaultFrequency) {
-      throw new Error('Configuration error: default plan or frequency not found');
-    }
-
-    const user = await this.prisma.usuario.create({
-      data: {
-        email,
-        password: hashedPassword,
-        nombre,
-        plan_id: defaultPlan.id,
-        frecuencia_id: defaultFrequency.id,
-        canal_entrega: 'in_app',
-        zona_horaria: 'UTC',
-        hora_envio: 9,
-        role: 'usuario',
-      },
-      include: { plan: true, frecuencia: true },
-    });
-
-    // Record legal acceptance
-    await this.prisma.userLegalAcceptance.create({
-      data: {
-        usuario_id: user.id,
-        version_politica: '1.0',
-        ip_address: ipAddress,
-        user_agent: userAgent,
-      },
-    });
-
-    const { password: _, ...result } = user;
-    return result;
-  }
-
-  async googleLogin(profile: any) {
-    let user = await this.prisma.usuario.findUnique({
-      where: { google_id: profile.id },
-      include: { plan: true, frecuencia: true },
-    });
-
-    if (!user) {
-      // Check if email already exists
-      const existingUser = await this.prisma.usuario.findUnique({
-        where: { email: profile.email },
-      });
-
-      if (existingUser) {
-        // Link Google account to existing user
-        user = await this.prisma.usuario.update({
-          where: { id: existingUser.id },
-          data: { google_id: profile.id },
-          include: { plan: true, frecuencia: true },
+    try {
+      return await this.prisma.$transaction(async (transaction) => {
+        const defaultPlan = await transaction.cat_Planes.findFirst({
+          where: { nombre: 'Gratuito', activo: true },
         });
-      } else {
-        // Create new user with Google
-        const defaultPlan = await this.prisma.cat_Planes.findFirst({
-          where: { nombre: 'Gratuito' },
-        });
-
-        const defaultFrequency = await this.prisma.cat_Frecuencias.findFirst({
-          where: { nombre: 'Semanal' },
+        const defaultFrequency = await transaction.cat_Frecuencias.findFirst({
+          where: { nombre: 'Semanal', activo: true },
         });
 
         if (!defaultPlan || !defaultFrequency) {
           throw new Error('Configuration error: default plan or frequency not found');
         }
 
-        user = await this.prisma.usuario.create({
+        const user = await transaction.usuario.create({
           data: {
-            email: profile.email,
-            nombre: profile.name || profile.email.split('@')[0],
-            google_id: profile.id,
+            email: normalizedEmail,
+            password: hashedPassword,
+            nombre: nombre.trim(),
             plan_id: defaultPlan.id,
             frecuencia_id: defaultFrequency.id,
             canal_entrega: 'in_app',
@@ -151,14 +91,36 @@ export class AuthService {
           include: { plan: true, frecuencia: true },
         });
 
-        // Record legal acceptance
-        await this.prisma.userLegalAcceptance.create({
+        await transaction.userLegalAcceptance.create({
           data: {
             usuario_id: user.id,
             version_politica: '1.0',
+            ip_address: ipAddress,
+            user_agent: userAgent,
           },
         });
+
+        const { password: _, ...result } = user;
+        return result;
+      });
+    } catch (error) {
+      if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002') {
+        throw new ConflictException('El email ya está registrado');
       }
+      throw error;
+    }
+  }
+
+  async googleLogin(profile: any) {
+    const user = await this.prisma.usuario.findUnique({
+      where: { google_id: profile.id },
+      include: { plan: true, frecuencia: true },
+    });
+
+    if (!user) {
+      throw new UnauthorizedException(
+        'Google sign-in is available only for accounts already linked to Google. Register and accept the policy first.',
+      );
     }
 
     const payload = { email: user.email, sub: user.id, role: user.role };

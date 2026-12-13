@@ -53,10 +53,17 @@ export class UsersService {
       throw new NotFoundException('User not found');
     }
 
+    const activeState = await this.prisma.cat_Estados_Suscripcion.findUnique({
+      where: { slug: 'activo' },
+    });
+    if (!activeState) {
+      throw new NotFoundException('Active subscription state is not configured');
+    }
+
     const activeSubscriptions = await this.prisma.suscripcion.count({
       where: {
         usuario_id: userId,
-        estado_id: 1, // Activo
+        estado_id: activeState.id,
         activo: true,
       },
     });

@@ -1,4 +1,4 @@
-import { Injectable, Logger, Optional } from '@nestjs/common';
+import { ForbiddenException, Injectable, Logger, Optional } from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bull';
 import type { Queue } from 'bull';
 import { PrismaService } from '../../common/prisma/prisma.service.js';
@@ -271,7 +271,16 @@ export class DeliveriesService {
     );
   }
 
-  async processDeliveryNow(subscriptionId: number) {
+  async processDeliveryNow(userId: number, subscriptionId: number) {
+    const subscription = await this.prisma.suscripcion.findFirst({
+      where: { id: subscriptionId, usuario_id: userId, activo: true },
+      select: { id: true },
+    });
+
+    if (!subscription) {
+      throw new ForbiddenException('Subscription not found');
+    }
+
     await this.processScheduledDelivery(subscriptionId);
     return { processed: true, subscriptionId };
   }
@@ -294,7 +303,10 @@ export class DeliveriesService {
     }
 
     // Get next teaching
-    const nextTeaching = await this.subscriptionsService.getNextTeaching(subscriptionId);
+    const nextTeaching = await this.subscriptionsService.getNextTeaching(
+      subscription.usuario_id,
+      subscriptionId,
+    );
     if (!nextTeaching) {
       this.logger.log(`No more teachings for subscription ${subscriptionId}`);
       await this.subscriptionsService.updateProgress(subscriptionId);

@@ -125,7 +125,7 @@ model Cat_Tipos_Sugerencia {
 
 model AiCatalog {
   id              Int      @id @default(autoincrement())
-  proveedor       String   @unique // gemini, groq, huggingface
+  proveedor       String   // gemini, groq, huggingface
   tipo_uso        String   // generacion_enseñanzas, traduccion
   modelo          String?
   limite_tokens   Int?
@@ -133,14 +133,17 @@ model AiCatalog {
   consumo_tokens  Int      @default(0)
   consumo_peticiones_diarias Int @default(0)
   fecha_renovacion DateTime?
+  fecha_reinicio_diario DateTime?
+  periodo_renovacion_dias Int?
   prioridad       Int
-  estado          String   @default("activo") // activo, agotado, inactivo
-  activo          Boolean  @default(true)
+  estado          String   @default("inactivo") // activo, agotado, inactivo
+  activo          Boolean  @default(false)
   creado_en       DateTime @default(now())
   actualizado_en  DateTime @updatedAt
 
   auditoria_ia    Auditoria_IA[]
 
+  @@unique([proveedor, tipo_uso])
   @@map("ai_catalog")
 }
 
@@ -153,8 +156,8 @@ model EmailCatalog {
   consumo_diario  Int     @default(0)
   fecha_renovacion DateTime?
   prioridad       Int
-  estado          String   @default("activo") // activo, agotado, inactivo
-  activo          Boolean  @default(true)
+  estado          String   @default("inactivo") // activo, agotado, inactivo
+  activo          Boolean  @default(false)
   creado_en       DateTime @default(now())
   actualizado_en  DateTime @updatedAt
 
@@ -164,7 +167,7 @@ model EmailCatalog {
 model PaymentProviders {
   id         Int      @id @default(autoincrement())
   proveedor  String   @unique // mercadopago, paypal, stripe
-  activo     Boolean  @default(true)
+  activo     Boolean  @default(false)
   prioridad  Int
   region     String?  // AR, US, EU, GLOBAL
   configuracion Json?
@@ -375,6 +378,7 @@ model Auditoria_IA {
   id            Int      @id @default(autoincrement())
   ai_catalog_id Int
   proveedor     String
+  tipo_uso      String
   modelo        String
   cuota_usada   Int
   tokens_usados Int?

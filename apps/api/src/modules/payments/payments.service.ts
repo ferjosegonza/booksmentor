@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { PrismaService } from '../../common/prisma/prisma.service.js';
 import { getErrorMessage } from '../../common/utils/error-message.js';
 
@@ -273,6 +273,10 @@ export class PaymentsService {
   }
 
   private async getActiveProvider(region?: string): Promise<PaymentProvider> {
+    if (process.env.ENABLE_LIVE_PAYMENTS !== 'true') {
+      throw new ServiceUnavailableException('Live payments are disabled');
+    }
+
     const catalog = await this.prisma.paymentProviders.findMany({
       where: {
         activo: true,
@@ -302,6 +306,9 @@ export class PaymentsService {
   }
 
   async cancelSubscription(subscriptionId: string, providerName: string) {
+    if (process.env.ENABLE_LIVE_PAYMENTS !== 'true') {
+      throw new ServiceUnavailableException('Live payments are disabled');
+    }
     try {
       const provider = this.providers.get(providerName);
       if (!provider) {
@@ -315,6 +322,9 @@ export class PaymentsService {
   }
 
   async handleWebhook(providerName: string, data: any, signature: string) {
+    if (process.env.ENABLE_LIVE_PAYMENTS !== 'true') {
+      throw new ServiceUnavailableException('Live payments are disabled');
+    }
     try {
       const provider = this.providers.get(providerName);
       if (!provider) {
@@ -328,6 +338,9 @@ export class PaymentsService {
   }
 
   async refund(transactionId: string, providerName: string, amount?: number) {
+    if (process.env.ENABLE_LIVE_PAYMENTS !== 'true') {
+      throw new ServiceUnavailableException('Live payments are disabled');
+    }
     try {
       const provider = this.providers.get(providerName);
       if (!provider) {
@@ -341,6 +354,10 @@ export class PaymentsService {
   }
 
   async getAvailableProviders() {
+    if (process.env.ENABLE_LIVE_PAYMENTS !== 'true') {
+      return [];
+    }
+
     return this.prisma.paymentProviders.findMany({
       where: { activo: true },
       orderBy: { prioridad: 'asc' },
@@ -348,10 +365,6 @@ export class PaymentsService {
   }
 
   async upgradeUserPlan(userId: number, newPlanId: number) {
-    return this.prisma.usuario.update({
-      where: { id: userId },
-      data: { plan_id: newPlanId },
-      include: { plan: true },
-    });
+    throw new ServiceUnavailableException('Plan upgrades are disabled until payments are configured');
   }
 }

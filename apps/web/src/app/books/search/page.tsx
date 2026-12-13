@@ -16,6 +16,14 @@ interface BookResult {
   language?: string
 }
 
+interface Language {
+  id: number
+  nombre: string
+  codigo: string
+}
+
+const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001'
+
 export default function BookSearchPage() {
   const router = useRouter()
   const [query, setQuery] = useState('')
@@ -23,34 +31,35 @@ export default function BookSearchPage() {
   const [loading, setLoading] = useState(false)
   const [selectedBook, setSelectedBook] = useState<BookResult | null>(null)
   const [selectedLanguages, setSelectedLanguages] = useState<number[]>([])
-  const [languages, setLanguages] = useState<any[]>([])
+  const [languages, setLanguages] = useState<Language[]>([])
   const [subscribing, setSubscribing] = useState(false)
+  const [error, setError] = useState('')
 
   useEffect(() => {
-    fetchLanguages()
-  }, [])
+    const token = localStorage.getItem('token')
+    if (!token) {
+      router.replace('/auth/login')
+      return
+    }
 
-  const fetchLanguages = async () => {
+    fetchLanguages(token)
+  }, [router])
+
+  const fetchLanguages = async (token: string) => {
     try {
-      const token = localStorage.getItem('token')
-      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/subscriptions`, {
+      const response = await fetch(`${API_URL}/api/subscriptions/languages`, {
         headers: {
           'Authorization': `Bearer ${token}`,
         },
       })
 
       if (response.ok) {
-        // For now, we'll use hardcoded languages
-        setLanguages([
-          { id: 1, nombre: 'Español', codigo: 'es' },
-          { id: 2, nombre: 'Inglés', codigo: 'en' },
-          { id: 3, nombre: 'Portugués', codigo: 'pt' },
-          { id: 4, nombre: 'Italiano', codigo: 'it' },
-          { id: 5, nombre: 'Francés', codigo: 'fr' },
-        ])
+        setLanguages(await response.json())
+      } else {
+        setError('No se pudieron cargar los idiomas disponibles.')
       }
-    } catch (error) {
-      console.error('Error fetching languages:', error)
+    } catch {
+      setError('No se pudo conectar con el servidor.')
     }
   }
 
@@ -59,10 +68,12 @@ export default function BookSearchPage() {
     if (!query.trim()) return
 
     setLoading(true)
+    setError('')
+    setResults([])
     try {
       const token = localStorage.getItem('token')
       const response = await fetch(
-        `${process.env.NEXT_PUBLIC_API_URL}/api/books/search?q=${encodeURIComponent(query)}`,
+        `${API_URL}/api/books/search?q=${encodeURIComponent(query)}`,
         {
           headers: {
             'Authorization': `Bearer ${token}`,
@@ -73,9 +84,12 @@ export default function BookSearchPage() {
       if (response.ok) {
         const data = await response.json()
         setResults(data)
+      } else {
+        const data = await response.json()
+        setError(data.message || 'No se pudo buscar libros.')
       }
-    } catch (error) {
-      console.error('Error searching books:', error)
+    } catch {
+      setError('No se pudo conectar con el servidor.')
     } finally {
       setLoading(false)
     }
@@ -96,7 +110,7 @@ export default function BookSearchPage() {
       // If it's a Google book, create it first
       let bookId = selectedBook.id as number
       if (selectedBook.type === 'google') {
-        const createResponse = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/books/create-from-google`, {
+        const createResponse = await fetch(`${API_URL}/api/books/create-from-google`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -114,7 +128,7 @@ export default function BookSearchPage() {
       }
 
       // Create subscription
-      const subResponse = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/subscriptions`, {
+      const subResponse = await fetch(`${API_URL}/api/subscriptions`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -197,7 +211,17 @@ export default function BookSearchPage() {
             </div>
           </form>
 
+          {error && (
+            <p className="mb-6 rounded-md bg-red-50 p-4 text-red-700" role="alert">
+              {error}
+            </p>
+          )}
+
           {!selectedBook ? (
+            <>
+            {!loading && query.trim() && results.length === 0 && !error && (
+              <p className="mb-6 text-gray-600">No se encontraron libros para esa búsqueda.</p>
+            )}
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
               {results.map((book) => (
                 <div
@@ -237,6 +261,7 @@ export default function BookSearchPage() {
                 </div>
               ))}
             </div>
+            </>
           ) : (
             <div className="bg-white shadow rounded-lg p-6">
               <button
