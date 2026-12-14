@@ -1,4 +1,4 @@
-import { Injectable, Logger, Optional } from '@nestjs/common';
+import { ForbiddenException, Injectable, Logger, Optional } from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bull';
 import type { Queue } from 'bull';
 import { PrismaService } from '../../common/prisma/prisma.service.js';
@@ -272,6 +272,15 @@ export class DeliveriesService {
   }
 
   async processDeliveryNow(subscriptionId: number) {
+    const subscription = await this.prisma.suscripcion.findFirst({
+      where: { id: subscriptionId, activo: true },
+      select: { id: true },
+    });
+
+    if (!subscription) {
+      throw new ForbiddenException('Subscription not found');
+    }
+
     await this.processScheduledDelivery(subscriptionId);
     return { processed: true, subscriptionId };
   }
@@ -282,19 +291,23 @@ export class DeliveriesService {
       include: {
         usuario: true,
         libro: true,
+        estado: true,
         suscripcion_idiomas: {
           include: { idioma: true },
         },
       },
     });
 
-    if (!subscription || subscription.estado_id !== 1) { // 1 = Active
+    if (!subscription || subscription.estado.slug !== 'activo') {
       this.logger.log(`Skipping delivery for subscription ${subscriptionId}: not active`);
       return;
     }
 
     // Get next teaching
-    const nextTeaching = await this.subscriptionsService.getNextTeaching(subscriptionId);
+    const nextTeaching = await this.subscriptionsService.getNextTeaching(
+      subscription.usuario_id,
+      subscriptionId,
+    );
     if (!nextTeaching) {
       this.logger.log(`No more teachings for subscription ${subscriptionId}`);
       await this.subscriptionsService.updateProgress(subscriptionId);
@@ -444,7 +457,7 @@ export class DeliveriesService {
   async rescheduleAllDeliveries() {
     const activeSubscriptions = await this.prisma.suscripcion.findMany({
       where: {
-        estado_id: 1, // Active
+        estado: { slug: 'activo' },
         activo: true,
         fecha_proximo_envio: { gte: new Date() },
       },

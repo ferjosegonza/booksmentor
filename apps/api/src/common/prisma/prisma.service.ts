@@ -9,14 +9,19 @@ export class PrismaService
   implements OnModuleInit, OnModuleDestroy
 {
   constructor() {
-    const dbUrl = new URL(process.env.DATABASE_URL as string);
+    const databaseUrl = process.env.DATABASE_URL;
+    if (!databaseUrl) {
+      throw new Error('DATABASE_URL must be configured');
+    }
+
+    const dbUrl = new URL(databaseUrl);
 
     const adapterOptions = {
       host: dbUrl.hostname,
-      port: parseInt(dbUrl.port),
+      port: Number(dbUrl.port || 3306),
       user: dbUrl.username,
-      password: "root",
-      database: dbUrl.pathname.slice(1),
+      password: decodeURIComponent(dbUrl.password),
+      database: decodeURIComponent(dbUrl.pathname.slice(1)),
       allowPublicKeyRetrieval: false,
     };
 

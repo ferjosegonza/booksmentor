@@ -16,30 +16,30 @@ export class SuggestionsService {
       data,
       include: {
         tipo: true,
-        usuario: true,
+        usuario: { select: { id: true, email: true, nombre: true } },
       },
     });
   }
 
   async getSuggestions(userId?: number) {
-    const where = userId ? { usuario_id: userId } : {};
+    const where = userId !== undefined ? { usuario_id: userId } : {};
     
     return this.prisma.sugerencia.findMany({
       where,
       include: {
         tipo: true,
-        usuario: true,
+        usuario: { select: { id: true, email: true, nombre: true } },
       },
       orderBy: { fecha_envio: 'desc' },
     });
   }
 
-  async getSuggestionById(id: number) {
-    const suggestion = await this.prisma.sugerencia.findUnique({
-      where: { id },
+  async getSuggestionById(id: number, userId?: number) {
+    const suggestion = await this.prisma.sugerencia.findFirst({
+      where: { id, ...(userId !== undefined ? { usuario_id: userId } : {}) },
       include: {
         tipo: true,
-        usuario: true,
+        usuario: { select: { id: true, email: true, nombre: true } },
       },
     });
 
@@ -79,7 +79,7 @@ export class SuggestionsService {
       where: { leido: false },
       include: {
         tipo: true,
-        usuario: true,
+        usuario: { select: { id: true, email: true, nombre: true } },
       },
       orderBy: { fecha_envio: 'desc' },
     });
@@ -90,7 +90,7 @@ export class SuggestionsService {
       where: { atendido: false },
       include: {
         tipo: true,
-        usuario: true,
+        usuario: { select: { id: true, email: true, nombre: true } },
       },
       orderBy: { fecha_envio: 'desc' },
     });

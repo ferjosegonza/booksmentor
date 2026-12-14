@@ -48,7 +48,6 @@ apps/web/.env.local
 .turbo/
 
 # Prisma
-apps/api/prisma/migrations/
 apps/api/src/generated/
 
 # Expo

@@ -1,9 +1,12 @@
-import { Controller, Get, Post, Put, Delete, Body, Param, Query, UseGuards, Request } from '@nestjs/common';
+import { Controller, Get, Post, Delete, Body, Param, Query, UseGuards, ParseIntPipe } from '@nestjs/common';
 import { BooksService } from './books.service.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
+import { Roles } from '../../common/auth/roles.decorator.js';
+import { RolesGuard } from '../../common/auth/roles.guard.js';
+import { AddBookTagDto, CreateBookFromGoogleDto } from './dto/books.dto.js';
 
 @Controller('books')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, RolesGuard)
 export class BooksController {
   constructor(private booksService: BooksService) {}
 
@@ -13,22 +16,27 @@ export class BooksController {
   }
 
   @Post('create-from-google')
-  createBookFromGoogle(@Body() body: { googleBooksId: string }) {
+  createBookFromGoogle(@Body() body: CreateBookFromGoogleDto) {
     return this.booksService.createBookFromGoogle(body.googleBooksId);
   }
 
   @Get(':id')
-  getBookById(@Param('id') id: string) {
-    return this.booksService.getBookById(parseInt(id));
+  getBookById(@Param('id', ParseIntPipe) id: number) {
+    return this.booksService.getBookById(id);
   }
 
   @Post(':id/tags')
-  addTagToBook(@Param('id') id: string, @Body() body: { tagId: number }) {
-    return this.booksService.addTagToBook(parseInt(id), body.tagId);
+  @Roles('administrador')
+  addTagToBook(@Param('id', ParseIntPipe) id: number, @Body() body: AddBookTagDto) {
+    return this.booksService.addTagToBook(id, body.tagId);
   }
 
   @Delete(':id/tags/:tagId')
-  removeTagFromBook(@Param('id') id: string, @Param('tagId') tagId: string) {
-    return this.booksService.removeTagFromBook(parseInt(id), parseInt(tagId));
+  @Roles('administrador')
+  removeTagFromBook(
+    @Param('id', ParseIntPipe) id: number,
+    @Param('tagId', ParseIntPipe) tagId: number,
+  ) {
+    return this.booksService.removeTagFromBook(id, tagId);
   }
 }

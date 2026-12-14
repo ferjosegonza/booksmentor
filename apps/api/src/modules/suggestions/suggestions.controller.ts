@@ -1,6 +1,9 @@
-import { Controller, Get, Post, Put, Body, Param, UseGuards, Request } from '@nestjs/common';
+import { Controller, Get, Post, Put, Body, Param, UseGuards, Request, ParseIntPipe } from '@nestjs/common';
 import { SuggestionsService } from './suggestions.service.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
+import { Roles } from '../../common/auth/roles.decorator.js';
+import { RolesGuard } from '../../common/auth/roles.guard.js';
+import { CreateAnonymousSuggestionDto, CreateSuggestionDto } from './dto/suggestion.dto.js';
 
 @Controller('suggestions')
 export class SuggestionsController {
@@ -8,25 +11,16 @@ export class SuggestionsController {
 
   @Post()
   @UseGuards(JwtAuthGuard)
-  createSuggestion(@Request() req: any, @Body() body: {
-    tipo_id: number;
-    libro_sugerido?: string;
-    mensaje: string;
-  }) {
+  createSuggestion(@Request() req: any, @Body() body: CreateSuggestionDto) {
     return this.suggestionsService.createSuggestion({
+      ...body,
       usuario_id: req.user.id,
       email: req.user.email,
-      ...body,
     });
   }
 
   @Post('anonymous')
-  createAnonymousSuggestion(@Body() body: {
-    email: string;
-    tipo_id: number;
-    libro_sugerido?: string;
-    mensaje: string;
-  }) {
+  createAnonymousSuggestion(@Body() body: CreateAnonymousSuggestionDto) {
     return this.suggestionsService.createSuggestion(body);
   }
 
@@ -37,6 +31,8 @@ export class SuggestionsController {
   }
 
   @Get('all')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('administrador')
   getAllSuggestions() {
     return this.suggestionsService.getSuggestions();
   }
@@ -47,27 +43,39 @@ export class SuggestionsController {
   }
 
   @Get('unread')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('administrador')
   getUnreadSuggestions() {
     return this.suggestionsService.getUnreadSuggestions();
   }
 
   @Get('unattended')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('administrador')
   getUnattendedSuggestions() {
     return this.suggestionsService.getUnattendedSuggestions();
   }
 
   @Get(':id')
-  getSuggestionById(@Param('id') id: string) {
-    return this.suggestionsService.getSuggestionById(parseInt(id));
+  @UseGuards(JwtAuthGuard)
+  getSuggestionById(@Request() req: any, @Param('id', ParseIntPipe) id: number) {
+    return this.suggestionsService.getSuggestionById(
+      id,
+      req.user.role === 'administrador' ? undefined : req.user.id,
+    );
   }
 
   @Put(':id/read')
-  markAsRead(@Param('id') id: string) {
-    return this.suggestionsService.markAsRead(parseInt(id));
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('administrador')
+  markAsRead(@Param('id', ParseIntPipe) id: number) {
+    return this.suggestionsService.markAsRead(id);
   }
 
   @Put(':id/attend')
-  markAsAttended(@Param('id') id: string, @Body() body: { respuesta: string }) {
-    return this.suggestionsService.markAsAttended(parseInt(id), body.respuesta);
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('administrador')
+  markAsAttended(@Param('id', ParseIntPipe) id: number, @Body() body: { respuesta: string }) {
+    return this.suggestionsService.markAsAttended(id, body.respuesta);
   }
 }

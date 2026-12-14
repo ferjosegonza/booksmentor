@@ -14,7 +14,16 @@ interface BookResult {
   isbn?: string
   googleBooksId?: string
   language?: string
+  estado?: string
 }
+
+interface Language {
+  id: number
+  nombre: string
+  codigo: string
+}
+
+const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001'
 
 export default function BookSearchPage() {
   const router = useRouter()
@@ -23,34 +32,36 @@ export default function BookSearchPage() {
   const [loading, setLoading] = useState(false)
   const [selectedBook, setSelectedBook] = useState<BookResult | null>(null)
   const [selectedLanguages, setSelectedLanguages] = useState<number[]>([])
-  const [languages, setLanguages] = useState<any[]>([])
+  const [languages, setLanguages] = useState<Language[]>([])
   const [subscribing, setSubscribing] = useState(false)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
 
   useEffect(() => {
-    fetchLanguages()
-  }, [])
+    const token = localStorage.getItem('token')
+    if (!token) {
+      router.replace('/auth/login')
+      return
+    }
 
-  const fetchLanguages = async () => {
+    fetchLanguages(token)
+  }, [router])
+
+  const fetchLanguages = async (token: string) => {
     try {
-      const token = localStorage.getItem('token')
-      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/subscriptions`, {
+      const response = await fetch(`${API_URL}/api/subscriptions/languages`, {
         headers: {
           'Authorization': `Bearer ${token}`,
         },
       })
 
       if (response.ok) {
-        // For now, we'll use hardcoded languages
-        setLanguages([
-          { id: 1, nombre: 'Español', codigo: 'es' },
-          { id: 2, nombre: 'Inglés', codigo: 'en' },
-          { id: 3, nombre: 'Portugués', codigo: 'pt' },
-          { id: 4, nombre: 'Italiano', codigo: 'it' },
-          { id: 5, nombre: 'Francés', codigo: 'fr' },
-        ])
+        setLanguages(await response.json())
+      } else {
+        setError('No se pudieron cargar los idiomas disponibles.')
       }
-    } catch (error) {
-      console.error('Error fetching languages:', error)
+    } catch {
+      setError('No se pudo conectar con el servidor.')
     }
   }
 
@@ -59,10 +70,13 @@ export default function BookSearchPage() {
     if (!query.trim()) return
 
     setLoading(true)
+    setError('')
+    setNotice('')
+    setResults([])
     try {
       const token = localStorage.getItem('token')
       const response = await fetch(
-        `${process.env.NEXT_PUBLIC_API_URL}/api/books/search?q=${encodeURIComponent(query)}`,
+        `${API_URL}/api/books/search?q=${encodeURIComponent(query)}`,
         {
           headers: {
             'Authorization': `Bearer ${token}`,
@@ -73,9 +87,12 @@ export default function BookSearchPage() {
       if (response.ok) {
         const data = await response.json()
         setResults(data)
+      } else {
+        const data = await response.json()
+        setError(data.message || 'No se pudo buscar libros.')
       }
-    } catch (error) {
-      console.error('Error searching books:', error)
+    } catch {
+      setError('No se pudo conectar con el servidor.')
     } finally {
       setLoading(false)
     }
@@ -87,16 +104,21 @@ export default function BookSearchPage() {
   }
 
   const handleSubscribe = async () => {
-    if (!selectedBook || selectedLanguages.length === 0) return
+    if (!selectedBook || (selectedBook.type === 'local' && selectedLanguages.length === 0)) return
 
     setSubscribing(true)
+    setError('')
+    setNotice('')
     try {
       const token = localStorage.getItem('token')
+      if (!token) {
+        router.replace('/auth/login')
+        return
+      }
 
-      // If it's a Google book, create it first
       let bookId = selectedBook.id as number
       if (selectedBook.type === 'google') {
-        const createResponse = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/books/create-from-google`, {
+        const createResponse = await fetch(`${API_URL}/api/books/create-from-google`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -107,14 +129,23 @@ export default function BookSearchPage() {
 
         if (createResponse.ok) {
           const createdBook = await createResponse.json()
+          if (createdBook.estado !== 'aprobado') {
+            setNotice('Libro solicitado. Podrás suscribirte cuando el equipo apruebe sus enseñanzas.')
+            setSelectedBook(null)
+            return
+          }
           bookId = createdBook.id
+          setSelectedBook({ ...selectedBook, type: 'local', id: bookId })
+          setNotice('Este libro ya está aprobado. Selecciona un idioma para suscribirte.')
+          return
         } else {
-          throw new Error('Error creating book')
+          const result = await createResponse.json()
+          throw new Error(result.message || 'No se pudo solicitar el libro.')
         }
       }
 
       // Create subscription
-      const subResponse = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/subscriptions`, {
+      const subResponse = await fetch(`${API_URL}/api/subscriptions`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -130,11 +161,10 @@ export default function BookSearchPage() {
         router.push('/dashboard')
       } else {
         const data = await subResponse.json()
-        alert(data.message || 'Error al suscribirse')
+        throw new Error(Array.isArray(data.message) ? data.message.join(' ') : data.message || 'Error al suscribirse')
       }
     } catch (error) {
-      console.error('Error subscribing:', error)
-      alert('Error al suscribirse')
+      setError(error instanceof Error ? error.message : 'Error al suscribirse.')
     } finally {
       setSubscribing(false)
     }
@@ -197,7 +227,22 @@ export default function BookSearchPage() {
             </div>
           </form>
 
+          {error && (
+            <p className="mb-6 rounded-md bg-red-50 p-4 text-red-700" role="alert">
+              {error}
+            </p>
+          )}
+          {notice && (
+            <p className="mb-6 rounded-md bg-green-50 p-4 text-green-800" role="status">
+              {notice}
+            </p>
+          )}
+
           {!selectedBook ? (
+            <>
+            {!loading && query.trim() && results.length === 0 && !error && (
+              <p className="mb-6 text-gray-600">No se encontraron libros para esa búsqueda.</p>
+            )}
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
               {results.map((book) => (
                 <div
@@ -237,6 +282,7 @@ export default function BookSearchPage() {
                 </div>
               ))}
             </div>
+            </>
           ) : (
             <div className="bg-white shadow rounded-lg p-6">
               <button
@@ -269,33 +315,35 @@ export default function BookSearchPage() {
                 </div>
               </div>
 
-              <div className="mb-6">
-                <h3 className="text-lg font-semibold text-gray-900 mb-3">
-                  Selecciona idiomas de traducción:
-                </h3>
-                <div className="flex flex-wrap gap-2">
-                  {languages.map((lang) => (
-                    <button
-                      key={lang.id}
-                      onClick={() => toggleLanguage(lang.id)}
-                      className={`px-4 py-2 rounded-md border ${
-                        selectedLanguages.includes(lang.id)
-                          ? 'bg-primary-600 text-white border-primary-600'
-                          : 'bg-white text-gray-700 border-gray-300 hover:border-primary-500'
-                      }`}
-                    >
-                      {lang.nombre}
-                    </button>
-                  ))}
+              {selectedBook.type === 'local' && (
+                <div className="mb-6">
+                  <h3 className="text-lg font-semibold text-gray-900 mb-3">
+                    Selecciona idiomas de traducción:
+                  </h3>
+                  <div className="flex flex-wrap gap-2">
+                    {languages.map((lang) => (
+                      <button
+                        key={lang.id}
+                        onClick={() => toggleLanguage(lang.id)}
+                        className={`px-4 py-2 rounded-md border ${
+                          selectedLanguages.includes(lang.id)
+                            ? 'bg-primary-600 text-white border-primary-600'
+                            : 'bg-white text-gray-700 border-gray-300 hover:border-primary-500'
+                        }`}
+                      >
+                        {lang.nombre}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              </div>
+              )}
 
               <button
                 onClick={handleSubscribe}
-                disabled={subscribing || selectedLanguages.length === 0}
+                disabled={subscribing || (selectedBook.type === 'local' && selectedLanguages.length === 0)}
                 className="w-full px-6 py-3 bg-primary-600 text-white rounded-md hover:bg-primary-700 disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                {subscribing ? 'Suscribiendo...' : 'Suscribirse'}
+                {subscribing ? 'Procesando...' : selectedBook.type === 'google' ? 'Solicitar aprobación' : 'Suscribirse'}
               </button>
             </div>
           )}

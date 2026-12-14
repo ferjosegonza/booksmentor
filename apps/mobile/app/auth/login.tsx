@@ -43,11 +43,6 @@ export default function LoginScreen() {
     }
   };
 
-  const handleGoogleLogin = () => {
-    // Google OAuth implementation would go here
-    Alert.alert('Info', 'Login con Google próximamente disponible');
-  };
-
   return (
     <View style={styles.container}>
       <Text style={styles.title}>Iniciar Sesión</Text>
@@ -77,13 +72,6 @@ export default function LoginScreen() {
         <Text style={styles.buttonText}>
           {loading ? 'Iniciando sesión...' : 'Iniciar Sesión'}
         </Text>
-      </TouchableOpacity>
-
-      <TouchableOpacity
-        style={styles.googleButton}
-        onPress={handleGoogleLogin}
-      >
-        <Text style={styles.googleButtonText}>Continuar con Google</Text>
       </TouchableOpacity>
 
       <TouchableOpacity onPress={() => router.push('/auth/register')}>
@@ -130,22 +118,6 @@ const styles = StyleSheet.create({
   },
   buttonText: {
     color: '#ffffff',
-    fontSize: 16,
-    fontWeight: '600',
-  },
-  googleButton: {
-    width: '100%',
-    height: 50,
-    backgroundColor: '#ffffff',
-    borderRadius: 10,
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#cbd5e1',
-    marginBottom: 15,
-  },
-  googleButtonText: {
-    color: '#334155',
     fontSize: 16,
     fontWeight: '600',
   },

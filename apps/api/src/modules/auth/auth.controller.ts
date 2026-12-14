@@ -1,7 +1,8 @@
-import { Controller, Post, Body, UseGuards, Request, Get, Headers } from '@nestjs/common';
+import { Controller, Post, Body, UseGuards, Request, Get, Headers, UnauthorizedException } from '@nestjs/common';
 import { AuthService } from './auth.service.js';
 import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
 import { GoogleAuthGuard } from './guards/google-auth.guard.js';
+import { LoginDto, RegisterDto } from './dto/auth.dto.js';
 
 @Controller('auth')
 export class AuthController {
@@ -9,11 +10,11 @@ export class AuthController {
 
   @Post('register')
   async register(
-    @Body() body: { email: string; password: string; nombre: string; acceptPolicy: boolean },
+    @Body() body: RegisterDto,
+    @Request() req: any,
     @Headers('user-agent') userAgent?: string,
-    @Headers('x-forwarded-for') forwardedFor?: string,
   ) {
-    const ipAddress = forwardedFor?.split(',')[0] || 'unknown';
+    const ipAddress = req.ip;
     return this.authService.register(
       body.email,
       body.password,
@@ -25,10 +26,10 @@ export class AuthController {
   }
 
   @Post('login')
-  async login(@Body() body: { email: string; password: string }) {
+  async login(@Body() body: LoginDto) {
     const user = await this.authService.validateUser(body.email, body.password);
     if (!user) {
-      throw new Error('Invalid credentials');
+      throw new UnauthorizedException('Invalid credentials');
     }
     return this.authService.login(user);
   }

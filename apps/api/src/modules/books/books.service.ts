@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../common/prisma/prisma.service.js';
 import axios from 'axios';
 
@@ -20,17 +20,25 @@ interface GoogleBook {
 
 @Injectable()
 export class BooksService {
+  private readonly logger = new Logger(BooksService.name);
+
   constructor(private prisma: PrismaService) {}
 
   async searchBooks(query: string) {
+    const normalizedQuery = query?.trim();
+    if (!normalizedQuery || normalizedQuery.length > 200) {
+      throw new BadRequestException('Search query must contain between 1 and 200 characters');
+    }
+
     // Search in local database first
     const localBooks = await this.prisma.libro.findMany({
       where: {
         OR: [
-          { titulo: { contains: query } },
-          { autor: { contains: query } },
+          { titulo: { contains: normalizedQuery } },
+          { autor: { contains: normalizedQuery } },
         ],
         activo: true,
+        estado: 'aprobado',
       },
       take: 10,
       include: { idioma_original: true },
@@ -40,11 +48,12 @@ export class BooksService {
     let googleBooks: GoogleBook[] = [];
     try {
       const response = await axios.get(
-        `https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(query)}&maxResults=10`,
+        `https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(normalizedQuery)}&maxResults=10`,
+        { timeout: 5000 },
       );
       googleBooks = response.data.items || [];
     } catch (error) {
-      console.error('Error searching Google Books:', error);
+      this.logger.warn(`Google Books search unavailable: ${error instanceof Error ? error.message : 'unknown error'}`);
     }
 
     // Combine and deduplicate results
@@ -77,9 +86,14 @@ export class BooksService {
   }
 
   async createBookFromGoogle(googleBooksId: string) {
+    const normalizedId = googleBooksId?.trim();
+    if (!normalizedId || normalizedId.length > 100) {
+      throw new BadRequestException('Invalid Google Books ID');
+    }
+
     // Check if book already exists
     const existingBook = await this.prisma.libro.findUnique({
-      where: { google_books_id: googleBooksId },
+      where: { google_books_id: normalizedId },
     });
 
     if (existingBook) {
@@ -88,9 +102,13 @@ export class BooksService {
 
     // Fetch from Google Books API
     const response = await axios.get(
-      `https://www.googleapis.com/books/v1/volumes/${googleBooksId}`,
+      `https://www.googleapis.com/books/v1/volumes/${encodeURIComponent(normalizedId)}`,
+      { timeout: 5000 },
     );
     const googleBook = response.data;
+    if (!googleBook?.volumeInfo?.title) {
+      throw new NotFoundException('Google Books item has no title');
+    }
 
     // Find or create language
     const languageCode = googleBook.volumeInfo.language || 'en';
@@ -123,7 +141,7 @@ export class BooksService {
           ? parseInt(googleBook.volumeInfo.publishedDate.substring(0, 4))
           : null,
         portada_url: googleBook.volumeInfo.imageLinks?.thumbnail || null,
-        google_books_id: googleBooksId,
+        google_books_id: normalizedId,
         estado: 'borrador_ia_pendiente_revision',
       },
       include: { idioma_original: true },

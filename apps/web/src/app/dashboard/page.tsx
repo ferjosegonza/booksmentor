@@ -23,7 +23,7 @@ interface Subscription {
     nombre: string
   }
   porcentaje_avance: number
-  fecha_proximo_envio: string
+  fecha_proximo_envio: string | null
 }
 
 interface Delivery {
@@ -32,8 +32,10 @@ interface Delivery {
   canal: string
   contenido: string
   idioma: { nombre: string }
-  enseñanza: { libro: { titulo: string } }
+  ensenanza: { libro: { titulo: string } }
 }
+
+const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001'
 
 export default function DashboardPage() {
   const router = useRouter()
@@ -41,60 +43,60 @@ export default function DashboardPage() {
   const [subscriptions, setSubscriptions] = useState<Subscription[]>([])
   const [deliveries, setDeliveries] = useState<Delivery[]>([])
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
 
   useEffect(() => {
     const token = localStorage.getItem('token')
     const userData = localStorage.getItem('user')
     
     if (!token || !userData) {
-      router.push('/auth/login')
+      router.replace('/auth/login')
       return
     }
 
-    setUser(JSON.parse(userData))
-    fetchSubscriptions(token)
-    fetchDeliveries(token)
+    try {
+      setUser(JSON.parse(userData))
+    } catch {
+      localStorage.removeItem('token')
+      localStorage.removeItem('user')
+      router.replace('/auth/login')
+      return
+    }
+
+    loadDashboard(token)
   }, [router])
 
-  const fetchSubscriptions = async (token: string) => {
+  const loadDashboard = async (token: string) => {
     try {
-      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/subscriptions`, {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-        },
-      })
-
-      if (response.ok) {
-        const data = await response.json()
-        setSubscriptions(data)
+      const headers = { 'Authorization': `Bearer ${token}` }
+      const [subscriptionsResponse, deliveriesResponse] = await Promise.all([
+        fetch(`${API_URL}/api/subscriptions`, { headers }),
+        fetch(`${API_URL}/api/deliveries/history`, { headers }),
+      ])
+      if (subscriptionsResponse.status === 401 || deliveriesResponse.status === 401) {
+        localStorage.removeItem('token')
+        localStorage.removeItem('user')
+        router.replace('/auth/login')
+        return
       }
-    } catch (error) {
-      console.error('Error fetching subscriptions:', error)
+      if (!subscriptionsResponse.ok || !deliveriesResponse.ok) {
+        setError('No se pudieron cargar tus datos. Inténtalo de nuevo.')
+        return
+      }
+
+      setSubscriptions(await subscriptionsResponse.json())
+      setDeliveries(await deliveriesResponse.json())
+    } catch {
+      setError('No se pudo conectar con el servidor.')
     } finally {
       setLoading(false)
-    }
-  }
-
-  const fetchDeliveries = async (token: string) => {
-    try {
-      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/deliveries/history`, {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-        },
-      })
-
-      if (response.ok) {
-        setDeliveries(await response.json())
-      }
-    } catch (error) {
-      console.error('Error fetching deliveries:', error)
     }
   }
 
   const handleLogout = () => {
     localStorage.removeItem('token')
     localStorage.removeItem('user')
-    router.push('/')
+    router.replace('/')
   }
 
   if (loading) {
@@ -123,23 +125,19 @@ export default function DashboardPage() {
                 >
                   Dashboard
                 </Link>
+                {user?.role === 'administrador' && (
+                  <Link
+                    href="/admin"
+                    className="border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700 inline-flex items-center px-1 pt-1 border-b-2 text-sm font-medium"
+                  >
+                    Administración
+                  </Link>
+                )}
                 <Link
-                  href="/books"
+                  href="/books/search"
                   className="border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700 inline-flex items-center px-1 pt-1 border-b-2 text-sm font-medium"
                 >
-                  Libros
-                </Link>
-                <Link
-                  href="/history"
-                  className="border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700 inline-flex items-center px-1 pt-1 border-b-2 text-sm font-medium"
-                >
-                  Historial
-                </Link>
-                <Link
-                  href="/settings"
-                  className="border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700 inline-flex items-center px-1 pt-1 border-b-2 text-sm font-medium"
-                >
-                  Configuración
+                  Buscar libros
                 </Link>
               </div>
             </div>
@@ -160,6 +158,11 @@ export default function DashboardPage() {
 
       <main className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
         <div className="px-4 py-6 sm:px-0">
+          {error && (
+            <p className="mb-6 rounded-md bg-red-50 p-4 text-red-700" role="alert">
+              {error}
+            </p>
+          )}
           <h1 className="text-3xl font-bold text-gray-900 mb-6">
             Bienvenido, {user?.nombre}
           </h1>
@@ -221,7 +224,9 @@ export default function DashboardPage() {
                     </div>
                     <div className="flex justify-between items-center">
                       <span className="text-xs text-gray-500">
-                        Próximo envío: {new Date(subscription.fecha_proximo_envio).toLocaleDateString()}
+                        Próximo envío: {subscription.fecha_proximo_envio
+                          ? new Date(subscription.fecha_proximo_envio).toLocaleDateString()
+                          : 'Sin programar'}
                       </span>
                       <span className="text-xs px-2 py-1 rounded-full bg-green-100 text-green-800">
                         {subscription.estado.nombre}
@@ -248,7 +253,7 @@ export default function DashboardPage() {
                   <div className="flex justify-between items-start gap-4 mb-3">
                     <div>
                       <h3 className="text-lg font-semibold text-gray-900">
-                        {delivery.enseñanza.libro.titulo}
+                        {delivery.ensenanza.libro.titulo}
                       </h3>
                       <p className="text-sm text-gray-500">
                         {delivery.idioma.nombre} · {new Date(delivery.fecha_envio).toLocaleDateString()}
