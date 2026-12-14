@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../common/prisma/prisma.service.js';
 
 @Injectable()
@@ -8,6 +8,7 @@ export class UsersService {
   async findByEmail(email: string) {
     return this.prisma.usuario.findUnique({
       where: { email },
+      omit: { password: true },
       include: { plan: true, frecuencia: true },
     });
   }
@@ -15,14 +16,21 @@ export class UsersService {
   async findById(id: number) {
     return this.prisma.usuario.findUnique({
       where: { id },
+      omit: { password: true },
       include: { plan: true, frecuencia: true },
     });
   }
 
   async updateProfile(userId: number, data: { nombre?: string; zona_horaria?: string; hora_envio?: number }) {
+    this.validateTimeZone(data.zona_horaria);
     return this.prisma.usuario.update({
       where: { id: userId },
-      data,
+      data: {
+        ...(data.nombre !== undefined ? { nombre: data.nombre.trim() } : {}),
+        ...(data.zona_horaria !== undefined ? { zona_horaria: data.zona_horaria } : {}),
+        ...(data.hora_envio !== undefined ? { hora_envio: data.hora_envio } : {}),
+      },
+      omit: { password: true },
       include: { plan: true, frecuencia: true },
     });
   }
@@ -36,11 +44,31 @@ export class UsersService {
       hora_envio?: number;
     },
   ) {
+    this.validateTimeZone(data.zona_horaria);
+    if (data.canal_entrega && data.canal_entrega !== 'in_app') {
+      throw new BadRequestException('Only in-app delivery is enabled');
+    }
+
     return this.prisma.usuario.update({
       where: { id: userId },
-      data,
+      data: {
+        ...(data.frecuencia_id !== undefined ? { frecuencia_id: data.frecuencia_id } : {}),
+        ...(data.canal_entrega !== undefined ? { canal_entrega: data.canal_entrega } : {}),
+        ...(data.zona_horaria !== undefined ? { zona_horaria: data.zona_horaria } : {}),
+        ...(data.hora_envio !== undefined ? { hora_envio: data.hora_envio } : {}),
+      },
+      omit: { password: true },
       include: { plan: true, frecuencia: true },
     });
+  }
+
+  private validateTimeZone(timeZone?: string) {
+    if (!timeZone) return;
+    try {
+      new Intl.DateTimeFormat('en-US', { timeZone });
+    } catch {
+      throw new BadRequestException('Invalid time zone');
+    }
   }
 
   async getSubscriptionLimits(userId: number) {

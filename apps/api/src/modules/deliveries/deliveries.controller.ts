@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Param, UseGuards, Request } from '@nestjs/common';
+import { Controller, Get, Post, Param, UseGuards, Request, ParseIntPipe } from '@nestjs/common';
 import { DeliveriesService } from './deliveries.service.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { Roles } from '../../common/auth/roles.decorator.js';
@@ -21,7 +21,8 @@ export class DeliveriesController {
   }
 
   @Post(':subscriptionId/process-now')
-  processDeliveryNow(@Request() req: any, @Param('subscriptionId') subscriptionId: string) {
-    return this.deliveriesService.processDeliveryNow(req.user.id, parseInt(subscriptionId));
+  @Roles('administrador')
+  processDeliveryNow(@Param('subscriptionId', ParseIntPipe) subscriptionId: number) {
+    return this.deliveriesService.processDeliveryNow(subscriptionId);
   }
 }

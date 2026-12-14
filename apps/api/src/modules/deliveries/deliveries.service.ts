@@ -271,9 +271,9 @@ export class DeliveriesService {
     );
   }
 
-  async processDeliveryNow(userId: number, subscriptionId: number) {
+  async processDeliveryNow(subscriptionId: number) {
     const subscription = await this.prisma.suscripcion.findFirst({
-      where: { id: subscriptionId, usuario_id: userId, activo: true },
+      where: { id: subscriptionId, activo: true },
       select: { id: true },
     });
 
@@ -291,13 +291,14 @@ export class DeliveriesService {
       include: {
         usuario: true,
         libro: true,
+        estado: true,
         suscripcion_idiomas: {
           include: { idioma: true },
         },
       },
     });
 
-    if (!subscription || subscription.estado_id !== 1) { // 1 = Active
+    if (!subscription || subscription.estado.slug !== 'activo') {
       this.logger.log(`Skipping delivery for subscription ${subscriptionId}: not active`);
       return;
     }
@@ -456,7 +457,7 @@ export class DeliveriesService {
   async rescheduleAllDeliveries() {
     const activeSubscriptions = await this.prisma.suscripcion.findMany({
       where: {
-        estado_id: 1, // Active
+        estado: { slug: 'activo' },
         activo: true,
         fecha_proximo_envio: { gte: new Date() },
       },

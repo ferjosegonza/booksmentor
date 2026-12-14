@@ -12,6 +12,10 @@ export class SubscriptionsService {
   ) {}
 
   async createSubscription(userId: number, bookId: number, idiomaIds: number[]) {
+    if (idiomaIds.length === 0 || new Set(idiomaIds).size !== idiomaIds.length) {
+      throw new BadRequestException('Select one or more distinct languages');
+    }
+
     // Check if user can add more subscriptions
     const limits = await this.usersService.getSubscriptionLimits(userId);
     if (!limits.can_add_more) {
@@ -51,6 +55,13 @@ export class SubscriptionsService {
       throw new ConflictException(`Your plan allows maximum ${limits.max_idiomas} languages per subscription`);
     }
 
+    const activeLanguages = await this.prisma.cat_Idiomas.count({
+      where: { id: { in: idiomaIds }, activo: true },
+    });
+    if (activeLanguages !== idiomaIds.length) {
+      throw new BadRequestException('One or more selected languages are unavailable');
+    }
+
     // Get active state
     const activeState = await this.prisma.cat_Estados_Suscripcion.findFirst({
       where: { slug: 'activo' },
@@ -61,7 +72,7 @@ export class SubscriptionsService {
     }
 
     // Create subscription
-    const subscription = await this.prisma.suscripcion.create({
+    return this.prisma.suscripcion.create({
       data: {
         usuario_id: userId,
         libro_id: bookId,
@@ -69,24 +80,16 @@ export class SubscriptionsService {
         ultima_ensenanza_enviada: null,
         fecha_proximo_envio: await this.calculateNextDeliveryDate(userId),
         porcentaje_avance: 0,
+        suscripcion_idiomas: {
+          create: idiomaIds.map((idiomaId) => ({ idioma_id: idiomaId })),
+        },
       },
       include: {
         libro: true,
         estado: true,
+        suscripcion_idiomas: { include: { idioma: true } },
       },
     });
-
-    // Add languages
-    for (const idiomaId of idiomaIds) {
-      await this.prisma.suscripcion_Idiomas.create({
-        data: {
-          suscripcion_id: subscription.id,
-          idioma_id: idiomaId,
-        },
-      });
-    }
-
-    return subscription;
   }
 
   async getSubscriptions(userId: number) {

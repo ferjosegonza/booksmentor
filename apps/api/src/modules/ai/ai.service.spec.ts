@@ -1,3 +1,4 @@
+import { afterAll, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { ServiceUnavailableException } from '@nestjs/common';
 import { PrismaService } from '../../common/prisma/prisma.service.js';
 import { AiProvider, AiService } from './ai.service.js';
@@ -28,10 +29,12 @@ function createService(entries: ReturnType<typeof catalogEntry>[]) {
           ? Promise.resolve([])
           : Promise.resolve(entries),
       ),
-      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
-      update: jest.fn().mockResolvedValue({}),
+      updateMany: jest.fn<() => Promise<{ count: number }>>().mockResolvedValue({ count: 1 }),
+      update: jest.fn<() => Promise<object>>().mockResolvedValue({}),
     },
-    auditoria_IA: { create: jest.fn().mockResolvedValue({}) },
+    auditoria_IA: {
+      create: jest.fn<() => Promise<object>>().mockResolvedValue({}),
+    },
   };
   const service = new AiService(prisma as unknown as PrismaService);
   const providers = Reflect.get(service, 'providers') as Map<string, AiProvider>;
@@ -58,16 +61,18 @@ describe('AiService', () => {
     const second = catalogEntry({ id: 2, proveedor: 'groq', prioridad: 2 });
     const { service, prisma, providers } = createService([first, second]);
     providers.set('gemini', {
-      generateTeaching: jest.fn().mockRejectedValue({ status: 429 }),
-      translate: jest.fn(),
+      generateTeaching: jest.fn<AiProvider['generateTeaching']>().mockImplementation(async () => {
+        throw { status: 429 };
+      }),
+      translate: jest.fn<AiProvider['translate']>().mockImplementation(async () => ({ text: '' })),
     });
     providers.set('groq', {
-      generateTeaching: jest.fn().mockResolvedValue({
+      generateTeaching: jest.fn<AiProvider['generateTeaching']>().mockImplementation(async () => ({
         text: 'Una enseñanza original.',
         promptTokens: 20,
         completionTokens: 8,
-      }),
-      translate: jest.fn(),
+      })),
+      translate: jest.fn<AiProvider['translate']>().mockImplementation(async () => ({ text: '' })),
     });
 
     await expect(service.generateTeaching('Libro', 'Autora')).resolves.toBe(
@@ -86,8 +91,8 @@ describe('AiService', () => {
     const entry = catalogEntry({ limite_tokens: 10 });
     const { service, providers } = createService([entry]);
     const provider: AiProvider = {
-      generateTeaching: jest.fn(),
-      translate: jest.fn(),
+      generateTeaching: jest.fn<AiProvider['generateTeaching']>(),
+      translate: jest.fn<AiProvider['translate']>(),
     };
     providers.set('gemini', provider);
 

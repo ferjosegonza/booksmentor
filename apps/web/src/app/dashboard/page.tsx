@@ -50,7 +50,7 @@ export default function DashboardPage() {
     const userData = localStorage.getItem('user')
     
     if (!token || !userData) {
-      router.push('/auth/login')
+      router.replace('/auth/login')
       return
     }
 
@@ -63,24 +63,29 @@ export default function DashboardPage() {
       return
     }
 
-    fetchSubscriptions(token)
-    fetchDeliveries(token)
+    loadDashboard(token)
   }, [router])
 
-  const fetchSubscriptions = async (token: string) => {
+  const loadDashboard = async (token: string) => {
     try {
-      const response = await fetch(`${API_URL}/api/subscriptions`, {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-        },
-      })
-
-      if (response.ok) {
-        const data = await response.json()
-        setSubscriptions(data)
-      } else {
-        setError('No se pudieron cargar tus suscripciones.')
+      const headers = { 'Authorization': `Bearer ${token}` }
+      const [subscriptionsResponse, deliveriesResponse] = await Promise.all([
+        fetch(`${API_URL}/api/subscriptions`, { headers }),
+        fetch(`${API_URL}/api/deliveries/history`, { headers }),
+      ])
+      if (subscriptionsResponse.status === 401 || deliveriesResponse.status === 401) {
+        localStorage.removeItem('token')
+        localStorage.removeItem('user')
+        router.replace('/auth/login')
+        return
       }
+      if (!subscriptionsResponse.ok || !deliveriesResponse.ok) {
+        setError('No se pudieron cargar tus datos. Inténtalo de nuevo.')
+        return
+      }
+
+      setSubscriptions(await subscriptionsResponse.json())
+      setDeliveries(await deliveriesResponse.json())
     } catch {
       setError('No se pudo conectar con el servidor.')
     } finally {
@@ -88,28 +93,10 @@ export default function DashboardPage() {
     }
   }
 
-  const fetchDeliveries = async (token: string) => {
-    try {
-      const response = await fetch(`${API_URL}/api/deliveries/history`, {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-        },
-      })
-
-      if (response.ok) {
-        setDeliveries(await response.json())
-      } else {
-        setError('No se pudo cargar tu historial de enseñanzas.')
-      }
-    } catch {
-      setError('No se pudo conectar con el servidor.')
-    }
-  }
-
   const handleLogout = () => {
     localStorage.removeItem('token')
     localStorage.removeItem('user')
-    router.push('/')
+    router.replace('/')
   }
 
   if (loading) {
@@ -138,6 +125,14 @@ export default function DashboardPage() {
                 >
                   Dashboard
                 </Link>
+                {user?.role === 'administrador' && (
+                  <Link
+                    href="/admin"
+                    className="border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700 inline-flex items-center px-1 pt-1 border-b-2 text-sm font-medium"
+                  >
+                    Administración
+                  </Link>
+                )}
                 <Link
                   href="/books/search"
                   className="border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700 inline-flex items-center px-1 pt-1 border-b-2 text-sm font-medium"

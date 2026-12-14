@@ -259,7 +259,11 @@ export class AiService implements OnModuleInit, OnModuleDestroy {
       if (entry.consumo_tokens + reservation > entry.limite_tokens) {
         await this.prisma.aiCatalog.update({
           where: { id: entry.id },
-          data: { estado: 'agotado' },
+          data: {
+            estado: 'agotado',
+            fecha_renovacion: entry.fecha_renovacion ??
+              nextQuotaReset(null, entry.periodo_renovacion_dias, now),
+          },
         });
         continue;
       }
@@ -269,6 +273,9 @@ export class AiService implements OnModuleInit, OnModuleDestroy {
           id: entry.id,
           activo: true,
           estado: 'activo',
+          modelo: entry.modelo,
+          limite_tokens: entry.limite_tokens,
+          limite_peticiones_diarias: entry.limite_peticiones_diarias,
           consumo_tokens: { lte: entry.limite_tokens - reservation },
           consumo_peticiones_diarias: { lt: entry.limite_peticiones_diarias },
         },
@@ -314,8 +321,20 @@ export class AiService implements OnModuleInit, OnModuleDestroy {
       );
       await this.prisma.aiCatalog.update({
         where: { id: entry.id },
-        data: { consumo_tokens: { increment: tokensUsed - reservation } },
+        data: {
+          consumo_tokens: { increment: tokensUsed - reservation },
+          ...(tokensUsed > reservation
+            ? {
+                estado: 'agotado',
+                fecha_renovacion: entry.fecha_renovacion ??
+                  nextQuotaReset(null, entry.periodo_renovacion_dias, now),
+              }
+            : {}),
+        },
       });
+      if (tokensUsed > reservation) {
+        this.logger.warn(`AI provider ${entry.proveedor} response exceeded its conservative token reservation`);
+      }
       await this.recordUsage(entry, auditRequest, tokensUsed, result.text.length);
       return result.text;
     }

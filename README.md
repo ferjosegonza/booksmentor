@@ -1,331 +1,89 @@
-# BookMentor - Sistema de Envío de Enseñanzas por Suscripción
+# BookMentor
 
-Sistema de envío de enseñanzas extraídas de libros de forma personalizada y progresiva. Los usuarios pueden suscribirse a libros y recibir enseñanzas traducidas al idioma que elijan, por email o dentro de la app.
+BookMentor is a monorepo for a reading-learning app: users discover books, subscribe to approved teachings, and read them in the web or mobile app.
 
-## 🏗️ Arquitectura
+## Current scope
 
-BookMentor es un monorepo que contiene:
+- NestJS API, Next.js web app, and Expo mobile app.
+- MySQL with Prisma, email/password authentication, recorded policy acceptance, book search, subscriptions, and in-app delivery history.
+- AI provider catalog supports Gemini, Groq, and Hugging Face with configurable model names, priorities, token and daily request limits, reset dates, usage auditing, and quota fallback.
+- Cloud AI, email, payments, OAuth, and Redis are **disabled by default**. Cloud AI must only be enabled after you verify that provider billing is disabled. Payment providers remain inactive; no live payment flow is available.
+- Books and AI-generated teachings require administrator review before subscription/delivery.
 
-- **apps/api**: Backend NestJS con TypeScript
-- **apps/web**: Frontend web Next.js con React
-- **apps/mobile**: App móvil React Native con Expo
-- **packages/shared**: Código compartido entre aplicaciones
-- **docs**: Documentación del proyecto
+This repository is an in-progress MVP, not a production-ready service. Do not expose a local development server as a production deployment.
 
-## 🚀 Stack Tecnológico
+## Requirements
 
-### Backend
-- **Framework**: NestJS (TypeScript)
-- **Base de datos**: MySQL 8.0+
-- **ORM**: Prisma
-- **Colas**: BullMQ + Redis opcionales para trabajos programados
-- **Autenticación**: Passport + Google OAuth
-- **IA**: Google Gemini, Groq, Hugging Face (catálogo rotativo)
-- **Email**: Resend, Brevo, Amazon SES (catálogo rotativo)
-- **Pagos**: MercadoPago, PayPal, Stripe (interfaz plug-and-play)
+- Node.js `>=22.22.3` and npm `>=9`.
+- MySQL 8+ (XAMPP's MySQL works for local development).
+- No paid services are required for local development. Google Books search is an optional external metadata lookup.
 
-### Frontend Web
-- **Framework**: Next.js 14 (React)
-- **Estilos**: Tailwind CSS
-- **Estado**: React Hooks + Context
-- **Autenticación**: NextAuth.js
+## Local setup (Windows / XAMPP)
 
-### Mobile
-- **Framework**: React Native + Expo
-- **Navegación**: Expo Router
-- **Notificaciones**: Expo Notifications
-- **Estado**: React Hooks + AsyncStorage
+1. Start MySQL in XAMPP and create a database named `booksmentor`.
+2. From the repository root, install the locked dependencies:
 
-## 📋 Requisitos Previos
+   ```powershell
+   npm ci
+   ```
 
-- Node.js >= 18.0.0
-- npm >= 9.0.0
-- MySQL >= 8.0
-- Git
+3. Copy `apps/api/.env.local.example` to `apps/api/.env`. Set `DATABASE_URL` to match your local MySQL username, password, and port. Keep `ENABLE_CLOUD_AI=false`, `ENABLE_LIVE_PAYMENTS=false`, and `USE_REDIS=false`.
+4. Copy `apps/web/.env.local.example` to `apps/web/.env.local`.
+5. From `apps/api`, generate the Prisma client and apply migrations:
 
-## 🔧 Instalación
+   ```powershell
+   npx prisma generate
+   npx prisma migrate dev
+   npx prisma db seed
+   ```
 
-### 1. Clonar el repositorio
+6. Start the API and web app in separate terminals:
 
-```bash
-git clone <repository-url>
-cd booksmentor
-```
+   ```powershell
+   cd apps/api
+   npm run dev
+   ```
 
-### 2. Instalar dependencias
+   ```powershell
+   cd apps/web
+   npm run dev
+   ```
 
-```bash
-npm install
-```
+7. Open `http://localhost:3000`. The API is at `http://localhost:3001`; Swagger is at `http://localhost:3001/api/docs`.
 
-Esto instalará las dependencias de todas las aplicaciones (monorepo con workspaces).
+The seed creates reference data and inactive provider catalog entries. An administrator account must be granted by a trusted operator; public registration never grants an administrator role.
 
-### 3. Configurar variables de entorno
+## AI provider configuration
 
-Copia los archivos de ejemplo de entorno para cada aplicación:
+The AI catalog is disabled until explicitly configured. Before using a cloud free tier:
 
-```bash
-# Backend API
-cp apps/api/.env.example apps/api/.env
+1. Verify directly with the provider that billing is disabled and no payment method or paid overage can be charged.
+2. Set `ENABLE_CLOUD_AI=true` and configure only the provider keys you intend to use.
+3. As an administrator, configure each catalog row with a currently supported model, conservative limits, reset date/period, and priority, then explicitly activate it.
 
-# Frontend Web
-cp apps/web/.env.local.example apps/web/.env.local
+The app never falls back to a paid model or activates a provider automatically. Provider quotas and free tiers change; catalog values are operator-supplied estimates, not a guarantee against provider-side charges. Leave cloud AI disabled if you cannot verify a zero-charge account configuration.
 
-# Mobile
-cp apps/mobile/.env.local.example apps/mobile/.env.local
-```
+## Useful commands
 
-Edita cada archivo `.env` con tus configuraciones locales:
+From the repository root:
 
-#### Backend API (apps/api/.env)
-```env
-DATABASE_URL="postgresql://user:password@localhost:5432/booksmentor?schema=public"
-REDIS_HOST="localhost"
-REDIS_PORT=6379
-JWT_SECRET="your-secret-key"
-GOOGLE_CLIENT_ID="your-google-client-id"
-GOOGLE_CLIENT_SECRET="your-google-client-secret"
-# ... otras variables
-```
-
-#### Frontend Web (apps/web/.env.local)
-```env
-NEXT_PUBLIC_API_URL="http://localhost:3001"
-```
-
-#### Mobile (apps/mobile/.env.local)
-```env
-EXPO_PUBLIC_API_URL="http://localhost:3001"
-```
-
-### 4. Configurar base de datos
-
-#### Crear base de datos MySQL
-
-```bash
-# En sistemas Unix/Linux con MySQL instalado
-mysql -u root -p -e "CREATE DATABASE booksmentor;"
-
-# En Windows con XAMPP (MySQL incluido)
-# Abre phpMyAdmin o usa la consola de MySQL desde XAMPP
-```
-
-#### Ejecutar migraciones de Prisma
-
-```bash
-cd apps/api
-npx prisma migrate dev
-```
-
-#### Sembrar datos iniciales (seeders)
-
-```bash
-npx prisma db seed
-```
-
-Esto creará los catálogos base (planes, idiomas, frecuencias, tags, proveedores).
-
-### 5. Redis opcional
-
-Redis no es necesario para levantar la aplicación ni para probar una entrega manual dentro de la plataforma. El modo local usa `USE_REDIS="false"` y permite procesar una entrega mediante el endpoint de prueba documentado en `docs/PUESTA_EN_MARCHA_LOCAL.md`.
-
-Redis sólo es necesario si se quieren activar las colas programadas de BullMQ. En ese caso se debe establecer `USE_REDIS="true"` y configurar un servidor Redis accesible.
-
-## 🎯 Desarrollo
-
-### Iniciar todas las aplicaciones
-
-```bash
-npm run dev
-```
-
-Esto iniciará:
-- Backend API en http://localhost:3001
-- Frontend Web en http://localhost:3000
-- Mobile (requiere Expo CLI)
-
-### Iniciar aplicaciones individualmente
-
-#### Backend API
-```bash
-cd apps/api
-npm run dev
-```
-
-El API estará disponible en http://localhost:3001
-Documentación Swagger: http://localhost:3001/api/docs
-
-#### Frontend Web
-```bash
-cd apps/web
-npm run dev
-```
-
-La aplicación web estará disponible en http://localhost:3000
-
-#### Mobile
-```bash
-cd apps/mobile
-npm start
-```
-
-Esto abrirá Expo DevTools. Puedes escanear el QR con la app Expo Go en tu móvil.
-
-## 🗄️ Gestión de Base de Datos
-
-### Crear nueva migración
-
-```bash
-cd apps/api
-npx prisma migrate dev --name nombre_migracion
-```
-
-### Generar cliente Prisma
-
-```bash
-cd apps/api
-npx prisma generate
-```
-
-### Abrir Prisma Studio (GUI)
-
-```bash
-cd apps/api
-npx prisma studio
-```
-
-### Resetear base de datos (⚠️ borra todos los datos)
-
-```bash
-cd apps/api
-npx prisma migrate reset
-```
-
-## 🧪 Pruebas
-
-### Ejecutar pruebas del backend
-
-```bash
-cd apps/api
+```powershell
+npm run build
 npm run test
 ```
 
-### Ejecutar pruebas con cobertura
+In `apps/api`:
 
-```bash
-cd apps/api
-npm run test:cov
+```powershell
+npm test -- --runInBand
+npx prisma validate
 ```
 
-## 📦 Build para Producción
+## Local safety notes
 
-### Backend API
+- Never commit `.env` files or real API credentials.
+- Keep live payments, email sending, and Redis queues disabled unless separately reviewed and approved.
+- AI-generated teachings stay drafts until an administrator approves them.
+- Do not use the example environment values as production secrets.
 
-```bash
-cd apps/api
-npm run build
-npm run start:prod
-```
-
-### Frontend Web
-
-```bash
-cd apps/web
-npm run build
-npm run start
-```
-
-### Mobile
-
-```bash
-cd apps/mobile
-# Para iOS
-eas build --platform ios
-
-# Para Android
-eas build --platform android
-```
-
-## 🔐 Seguridad
-
-### Variables de entorno sensibles
-
-Nunca commits archivos `.env` con datos reales. Usa los archivos `.env.example` como plantillas.
-
-### Credenciales de proveedores
-
-Configura las credenciales de IA, email y pagos en los archivos `.env` correspondientes:
-
-- **IA**: GEMINI_API_KEY, GROQ_API_KEY, HUGGINGFACE_API_KEY
-- **Email**: RESEND_API_KEY, BREVO_API_KEY, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY
-- **Pagos**: MERCADOPAGO_ACCESS_TOKEN, PAYPAL_CLIENT_ID, PAYPAL_CLIENT_SECRET, STRIPE_SECRET_KEY
-
-## 📚 Documentación
-
-### Documentación del proyecto
-
-- [Descripción del Proyecto](docs/DESCRIPCION_PROYECTO.md)
-- [Decisiones de Diseño](docs/DECISIONES_DISEÑO.md)
-- [TODO](docs/TODO.md)
-- [Política de Uso](docs/politica-de-uso.md)
-
-### Documentación API
-
-Una vez iniciado el backend, accede a:
-- Swagger UI: http://localhost:3001/api/docs
-
-## 🛠️ Solución de Problemas
-
-### Error de conexión a MySQL
-
-Verifica que:
-- MySQL esté corriendo
-- La DATABASE_URL sea correcta
-- El usuario tenga permisos
-
-**Para MySQL (XAMPP):**
-- Asegúrate de que Apache y MySQL estén iniciados en XAMPP
-- Verifica las credenciales en phpMyAdmin
-- El puerto por defecto es 3306
-
-### Error de conexión a Redis
-
-Verifica que `USE_REDIS` esté en `false` para el modo local simple. Si se activan las colas programadas, comprueba también `REDIS_HOST` y `REDIS_PORT`.
-
-### Error de migraciones Prisma
-
-```bash
-cd apps/api
-npx prisma migrate resolve --applied nombre_migracion
-```
-
-### Errores de dependencias
-
-```bash
-# Limpiar caché de npm
-npm cache clean --force
-
-# Reinstalar dependencias
-rm -rf node_modules apps/*/node_modules
-npm install
-```
-
-## 🤝 Contribución
-
-1. Fork el repositorio
-2. Crea una rama para tu feature (`git checkout -b feature/nueva-funcionalidad`)
-3. Commit tus cambios (`git commit -m 'Añadir nueva funcionalidad'`)
-4. Push a la rama (`git push origin feature/nueva-funcionalidad`)
-5. Abre un Pull Request
-
-## 📄 Licencia
-
-Este proyecto está bajo la Licencia MIT. Ver el archivo [LICENSE](LICENSE) para más detalles.
-
-## 📞 Soporte
-
-Para soporte técnico, envía un email a support@booksmentor.com o abre un issue en el repositorio.
-
----
-
-**Desarrollado con ❤️ usando NestJS, Next.js y React Native**
+See [docs/DESCRIPCION_PROYECTO.md](docs/DESCRIPCION_PROYECTO.md), [docs/TODO.md](docs/TODO.md), and [docs/politica-de-uso.md](docs/politica-de-uso.md) for product requirements and outstanding work.

@@ -112,6 +112,10 @@ export class AuthService {
   }
 
   async googleLogin(profile: any) {
+    if (process.env.ENABLE_GOOGLE_OAUTH !== 'true') {
+      throw new UnauthorizedException('Google sign-in is disabled');
+    }
+
     const user = await this.prisma.usuario.findUnique({
       where: { google_id: profile.id },
       include: { plan: true, frecuencia: true },

@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, Alert, CheckBox } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, StyleSheet, Alert } from 'react-native';
 import { useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Link } from 'expo-router';
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3001';
 
@@ -96,17 +97,19 @@ export default function RegisterScreen() {
         secureTextEntry
       />
       
-      <TouchableOpacity
-        style={styles.checkboxContainer}
-        onPress={() => setAcceptPolicy(!acceptPolicy)}
-      >
-        <View style={[styles.checkbox, acceptPolicy && styles.checkboxChecked]}>
+      <View style={styles.checkboxContainer}>
+        <TouchableOpacity
+          accessibilityRole="checkbox"
+          accessibilityState={{ checked: acceptPolicy }}
+          onPress={() => setAcceptPolicy(!acceptPolicy)}
+          style={[styles.checkbox, acceptPolicy && styles.checkboxChecked]}
+        >
           {acceptPolicy && <Text style={styles.checkmark}>✓</Text>}
-        </View>
+        </TouchableOpacity>
         <Text style={styles.checkboxText}>
-          Acepto la Política de Uso
+          Acepto la <Link href="/legal/policy" style={styles.policyLink}>Política de Uso</Link>
         </Text>
-      </TouchableOpacity>
+      </View>
       
       <TouchableOpacity
         style={styles.button}
@@ -179,6 +182,10 @@ const styles = StyleSheet.create({
   checkboxText: {
     color: '#334155',
     fontSize: 14,
+  },
+  policyLink: {
+    color: '#0ea5e9',
+    fontWeight: '600',
   },
   button: {
     width: '100%',
